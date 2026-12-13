@@ -91,7 +91,7 @@ textarea{width:100%;min-height:380px;font:12.5px/1.45 ui-monospace,Menlo,Consola
 .note{font-size:13px;color:var(--mute)}
 @media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.steps,.design{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.view{height:62vh;min-height:320px}.tl{grid-template-columns:auto auto}.bar{grid-column:1/-1}.bar div small{display:none}.bar div{font-size:11px;padding:4px 3px}.prog th,.prog td{padding:5px 4px;font-size:13px}.hide-s{display:none}}
-.ld-ov{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 84%,transparent);transition:opacity .5s}.ld-ov.hide{opacity:0;pointer-events:none}.ld-card{text-align:center;padding:0 20px}.ld-pc{font-size:64px;font-weight:800;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums}.ld-bar{width:min(340px,70vw);height:6px;background:var(--hair);margin:14px auto 10px}.ld-bar i{display:block;height:100%;width:0;background:var(--red);transition:width .25s}.ld-t{color:var(--mute);font-size:14px;line-height:1.5}.ld-t b{color:var(--ink);font-weight:600}
+.ld-ov{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 84%,transparent);transition:opacity .5s}.ld-ov.hide{opacity:0;pointer-events:none}.ld-card{text-align:center;padding:0 20px}.ld-pc{font-size:64px;font-weight:800;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums}.ld-bar{width:min(340px,70vw);height:6px;background:var(--hair);margin:14px auto 10px}.ld-bar{position:relative;overflow:hidden}.ld-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--red) 55%,transparent),transparent);animation:ldm 1.2s linear infinite;will-change:transform}@keyframes ldm{from{transform:translateX(-100%)}to{transform:translateX(340%)}}.ld-ov.hide .ld-bar::after{animation:none}.ld-bar i{display:block;height:100%;width:0;background:var(--red);transition:width .25s}.ld-t{color:var(--mute);font-size:14px;line-height:1.5}.ld-t b{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -103,7 +103,7 @@ textarea{width:100%;min-height:380px;font:12.5px/1.45 ui-monospace,Menlo,Consola
 
 <div class="main">
   <div>
-    <div class="view" id="view"><div class="ld-ov" id="ldOv"><div class="ld-card"><div class="ld-t" id="ldT">Loading the <b>3D scene</b></div><div class="ld-pc" id="ldPc">0 %</div><div class="ld-bar"><i id="ldBar"></i></div><div class="ld-t">Robot models, about 9 MB, loaded once.<br>The episode starts right after.</div></div></div>
+    <div class="view" id="view"><div class="ld-ov" id="ldOv"><div class="ld-card"><div class="ld-t" id="ldT">Loading the <b>3D scene</b></div><div class="ld-pc" id="ldPc">0 %</div><div class="ld-bar"><i id="ldBar"></i></div><div class="ld-t" id="ldS">Starting…</div><div class="ld-t">The robot models are loaded once.<br>The episode starts right after.</div></div></div>
       <canvas id="c" aria-label="3D view of the robot cell"></canvas>
       <div class="phase"><span class="num" id="phNum">1 / 6</span><b id="phName">Look</b><span id="stName">Loading the scene</span><span id="ldMsg">Loading the UR5 and 2F-140 models…</span></div>
       <div id="tags"></div>
@@ -193,11 +193,16 @@ window.addEventListener("error",function(ev){window.__report(window.__stage,ev.e
     var st=new ReadableStream({pull:function(c){return rd.read().then(function(x){if(x.done){got[k]=SZ[k];c.close();return;}n+=x.value.length;got[k]=Math.min(n,SZ[k]);c.enqueue(x.value);});}});
     return new Response(st,{status:r.status,statusText:r.statusText,headers:r.headers});});};
   var _o=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var k=key(u);if(k){this.addEventListener('progress',function(e){got[k]=Math.min(e.loaded,SZ[k]);});this.addEventListener('loadend',function(){got[k]=SZ[k];});}return _o.apply(this,arguments);};
-  var ov=document.getElementById('ldOv'),pc=document.getElementById('ldPc'),bar=document.getElementById('ldBar'),tx=document.getElementById('ldT'),err=document.getElementById('err');
-  var iv=setInterval(function(){if(!libOK&&window.THREE&&THREE.OrbitControls)libOK=true;var s=libOK?LIB:0;for(var k in got)s+=got[k];
-    var dl=s/tot,ready=window.__modelsReady||(err&&!err.hidden&&err.textContent)||Date.now()-t0>180000,p=ready?100:Math.min(99,Math.floor(100*dl));
+  var ov=document.getElementById('ldOv'),pc=document.getElementById('ldPc'),bar=document.getElementById('ldBar'),tx=document.getElementById('ldT'),sg=document.getElementById('ldS'),err=document.getElementById('err'),shown=0;
+  function mb(x){return (x/1e6).toFixed(1);}
+  function tick(){if(!libOK&&window.THREE&&THREE.OrbitControls)libOK=true;
+    /* the 3D library arrives as one script with no byte count: estimate it from the time spent so far (3 s typical) */
+    var s=libOK?LIB:LIB*0.9*(1-Math.exp(-(Date.now()-t0)/3000));for(var k in got)s+=got[k];
+    var sim=window.__simP,dl=Math.min(1,s/tot),ready=window.__modelsReady&&window.__booted!==false||(err&&!err.hidden&&err.textContent)||Date.now()-t0>180000,q=dl,p=ready?100:Math.max(shown,Math.min(99,Math.floor(100*q)));shown=p;
     pc.textContent=p+' %';bar.style.width=p+'%';tx.innerHTML=dl<0.999?'Loading the <b>3D scene</b>':'Building the scene';
-    if(ready){clearInterval(iv);setTimeout(function(){ov.classList.add('hide');},250);}},150);})();
+    sg.textContent=!libOK?'Downloading the 3D library…':dl<0.999?'Downloading the robot models, '+mb(Math.max(0,s-LIB))+' of '+mb(tot-LIB)+' MB':'Building the robot models…';
+    if(ready){clearInterval(iv);setTimeout(function(){ov.classList.add('hide');},250);}}
+  var iv=setInterval(tick,150);tick();})();
 </script>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>

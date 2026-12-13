@@ -93,7 +93,7 @@ textarea{width:100%;min-height:420px;font:12.5px/1.45 ui-monospace,Menlo,Consola
 .depth b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--green)}
 @media(max-width:980px){.main{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.steps,.design{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.view{height:62vh;min-height:320px}.tl{grid-template-columns:auto auto}.bar{grid-column:1/-1}.bar div small{display:none}.bar div{font-size:11px;padding:4px 3px}.prog th,.prog td{padding:5px 4px;font-size:13px}.hide-s{display:none}}
-.ld-ov{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 84%,transparent);transition:opacity .5s}.ld-ov.hide{opacity:0;pointer-events:none}.ld-card{text-align:center;padding:0 20px}.ld-pc{font-size:64px;font-weight:800;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums}.ld-bar{width:min(340px,70vw);height:6px;background:var(--hair);margin:14px auto 10px}.ld-bar i{display:block;height:100%;width:0;background:var(--red);transition:width .25s}.ld-t{color:var(--mute);font-size:14px;line-height:1.5}.ld-t b{color:var(--ink);font-weight:600}
+.ld-ov{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 84%,transparent);transition:opacity .5s}.ld-ov.hide{opacity:0;pointer-events:none}.ld-card{text-align:center;padding:0 20px}.ld-pc{font-size:64px;font-weight:800;line-height:1.05;color:var(--ink);font-variant-numeric:tabular-nums}.ld-bar{width:min(340px,70vw);height:6px;background:var(--hair);margin:14px auto 10px}.ld-bar{position:relative;overflow:hidden}.ld-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--red) 55%,transparent),transparent);animation:ldm 1.2s linear infinite;will-change:transform}@keyframes ldm{from{transform:translateX(-100%)}to{transform:translateX(340%)}}.ld-ov.hide .ld-bar::after{animation:none}.ld-bar i{display:block;height:100%;width:0;background:var(--red);transition:width .25s}.ld-t{color:var(--mute);font-size:14px;line-height:1.5}.ld-t b{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -105,7 +105,7 @@ textarea{width:100%;min-height:420px;font:12.5px/1.45 ui-monospace,Menlo,Consola
 
 <div class="main">
   <div>
-    <div class="view" id="view"><div class="ld-ov" id="ldOv"><div class="ld-card"><div class="ld-t" id="ldT">Loading the <b>3D scene</b></div><div class="ld-pc" id="ldPc">0 %</div><div class="ld-bar"><i id="ldBar"></i></div><div class="ld-t">Robot models, about 11 MB, loaded once.<br>The episode starts right after.</div></div></div>
+    <div class="view" id="view"><div class="ld-ov" id="ldOv"><div class="ld-card"><div class="ld-t" id="ldT">Loading the <b>3D scene</b></div><div class="ld-pc" id="ldPc">0 %</div><div class="ld-bar"><i id="ldBar"></i></div><div class="ld-t" id="ldS">Starting…</div><div class="ld-t">The robot models are loaded once.<br>The episode starts right after.</div></div></div>
       <canvas id="c" aria-label="3D view of the bimanual robot cell"></canvas>
       <div class="phase"><span class="num" id="phNum">1 / 7</span><b id="phName">Pick end A</b><span id="stName">Loading the scene</span><span id="ldMsg">Loading the UR5e and 2F-85 models…</span></div>
       <div id="tags"></div>
@@ -201,11 +201,16 @@ window.addEventListener("error",function(ev){window.__report(window.__stage,ev.e
     var st=new ReadableStream({pull:function(c){return rd.read().then(function(x){if(x.done){got[k]=SZ[k];c.close();return;}n+=x.value.length;got[k]=Math.min(n,SZ[k]);c.enqueue(x.value);});}});
     return new Response(st,{status:r.status,statusText:r.statusText,headers:r.headers});});};
   var _o=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var k=key(u);if(k){this.addEventListener('progress',function(e){got[k]=Math.min(e.loaded,SZ[k]);});this.addEventListener('loadend',function(){got[k]=SZ[k];});}return _o.apply(this,arguments);};
-  var ov=document.getElementById('ldOv'),pc=document.getElementById('ldPc'),bar=document.getElementById('ldBar'),tx=document.getElementById('ldT'),err=document.getElementById('err');
-  var iv=setInterval(function(){if(!libOK&&window.THREE&&THREE.OrbitControls)libOK=true;var s=libOK?LIB:0;for(var k in got)s+=got[k];
-    var sim=window.__simP,dl=s/tot,ready=window.__modelsReady&&window.__booted!==false||(err&&!err.hidden&&err.textContent)||Date.now()-t0>180000,p=ready?100:Math.min(99,Math.floor(100*(sim==null?dl:0.75*dl+0.25*sim)));
+  var ov=document.getElementById('ldOv'),pc=document.getElementById('ldPc'),bar=document.getElementById('ldBar'),tx=document.getElementById('ldT'),sg=document.getElementById('ldS'),err=document.getElementById('err'),shown=0;
+  function mb(x){return (x/1e6).toFixed(1);}
+  function tick(){if(!libOK&&window.THREE&&THREE.OrbitControls)libOK=true;
+    /* the 3D library arrives as one script with no byte count: estimate it from the time spent so far (3 s typical) */
+    var s=libOK?LIB:LIB*0.9*(1-Math.exp(-(Date.now()-t0)/3000));for(var k in got)s+=got[k];
+    var sim=window.__simP,dl=Math.min(1,s/tot),ready=window.__modelsReady&&window.__booted!==false||(err&&!err.hidden&&err.textContent)||Date.now()-t0>180000,q=sim==null?dl:0.4*dl+0.6*sim,p=ready?100:Math.max(shown,Math.min(99,Math.floor(100*q)));shown=p;
     pc.textContent=p+' %';bar.style.width=p+'%';tx.innerHTML=dl<0.999?'Loading the <b>3D scene</b>':'Computing the <b>robot motions</b>';
-    if(ready){clearInterval(iv);setTimeout(function(){ov.classList.add('hide');},250);}},150);})();
+    sg.textContent=!libOK?'Downloading the 3D library…':dl<0.999?'Downloading the robot models, '+mb(Math.max(0,s-LIB))+' of '+mb(tot-LIB)+' MB':(window.__simMsg||'Preparing the episode…');
+    if(ready){clearInterval(iv);setTimeout(function(){ov.classList.add('hide');},250);}}
+  var iv=setInterval(tick,150);tick();})();
 </script>
 <script src="lib/three.min.js"></script>
 <script src="lib/OrbitControls.js"></script>
@@ -648,7 +653,9 @@ function segSeg(p1,q1,p2,q2){_d1.subVectors(q1,p1);_d2.subVectors(q2,p2);_r.subV
   const c=_d1.dot(_r),b=_d1.dot(_d2),den=a*e-b*b;s=den>1e-14?clamp((b*f-c*e)/den,0,1):0;t=(b*s+f)/e;
   if(t<0){t=0;s=clamp(-c/a,0,1);}else if(t>1){t=1;s=clamp((b-c)/a,0,1);}
   _c1.copy(p1).addScaledVector(_d1,s);_c2.copy(p2).addScaledVector(_d2,t);return [s,t,_c1.distanceToSquared(_c2)];}
-function simulateWire(k,others){
+/* the wire simulation is a generator: it yields its progress (0..1) every 128 steps, so the first load can keep the page responsive */
+function simulateWire(k,others){const g=simulateWireG(k,others);let r;while(!(r=g.next()).done);return r.value;}
+function* simulateWireG(k,others){
   const ev=comp.ev,W=EP.w[k],fd=ev.feed[k];if(!fd)return null;
   const attA=ev.attach.A[k],attB=ev.attach.B[k],rA=ev.release.A[k],rB=ev.release.B[k];
   const tS=Math.max(0,fd.t0),tE=Math.min(comp.T,rA!=null&&rB!=null?Math.max(rA,rB)+3:comp.T);
@@ -665,7 +672,7 @@ function simulateWire(k,others){
   const set=(j,v)=>{P[3*j]=v.x;P[3*j+1]=v.y;P[3*j+2]=v.z;Q[3*j]=v.x;Q[3*j+1]=v.y;Q[3*j+2]=v.z;inv[j]=0;};
   const pa=V(0,0,0),pb=V(0,0,0),seen=new Set();
   const ellTrace=[];let fi=0;const steps=Math.ceil((tE-tS)/dt)+1;
-  for(let st=0;st<=steps;st++){const t=tS+st*dt;inv.fill(1);
+  for(let st=0;st<=steps;st++){if((st&127)===127)yield st/steps;const t=tS+st*dt;inv.fill(1);
     const eA=endPose('A',k,t),eB=endPose('B',k,t);const inRail=attB==null||t<attB;
     if(attA==null||t<attA)ell=feedEll(t);
     else if(inRail&&eA&&eA!=='free'){const grip=eA.tip.clone().addScaledVector(eA.u,-WIRE.sGrip*MM);const need=WIRE.sGrip+grip.distanceTo(front)/MM*1.02;if(need>W.lmax+3)taut=Math.max(taut,need-W.lmax);ell=clamp(Math.max(ell,need),ell,W.lmax);}
@@ -877,7 +884,7 @@ function* loadGen(P){EP=episode(P.seed);
   ['A','B','C'].forEach(R=>{const F=housFrame(R,false);HOUSG[R].position.copy(F.o);HOUSG[R].rotation.z=F.yaw;});
   OBST_AABB.length=0;scene.updateMatrixWorld(true);scene.traverse(o=>{if(o.isMesh&&o.userData.obst&&o.userData.obst!=='table'&&!/feeder/.test(o.userData.obst)||o.isMesh&&o.userData.obst==='feeder'&&o.geometry.parameters&&o.geometry.parameters.depth>0.1)OBST_AABB.push(new THREE.Box3().setFromObject(o));});
   comp=compile(P);if(comp.errs.length)throw Error(comp.errs[0]);
-  comp.taut=0;{const dn=[];for(const w of WIRES){w.lastF=null;w.rec=simulateWire(w.k,dn);if(w.rec){dn.push(w.rec);comp.taut=Math.max(comp.taut,w.rec.taut);}yield;}}   // same as simulateWires(), one wire per step
+  comp.taut=0;{const dn=[],NW=WIRES.length;for(let wi=0;wi<NW;wi++){const w=WIRES[wi];w.lastF=null;window.__simMsg=`Simulating wire ${wi+1} of ${NW}…`;yield wi/(NW+1);const g=simulateWireG(w.k,dn);let r;while(!(r=g.next()).done)yield (wi+r.value)/(NW+1);w.rec=r.value;if(w.rec){dn.push(w.rec);comp.taut=Math.max(comp.taut,w.rec.taut);}}window.__simMsg='Placing the robots…';yield NW/(NW+1);}   // same as simulateWires(), one wire per step
   buildSeeds();ROB.A.lastQ=ROB.B.lastQ=null;buildUI();t=Math.min(t,comp.T-0.01);}
 function load(P){for(const _ of loadGen(P));}
 function msg(s,err){$('msg').className=err?'err':'';$('msg').textContent=s;}
@@ -1031,8 +1038,9 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.max(0,Math.min(0.05
 const qs=new URLSearchParams(location.search);
 window.__stage='compiling the step program';
 /* first load in steps, so the page can show its progress (window.__simP, 0..1) between the wires */
-window.__booted=false;window.__simP=0;const BOOT=loadGen(prog);let bootN=0;
-function boot(){let r;try{r=BOOT.next();}catch(e){window.__report(window.__stage,e);return;}if(!r.done){window.__simP=++bootN/(NWIRE+1);setTimeout(boot,0);return;}
+window.__booted=false;window.__simP=0;const BOOT=loadGen(prog);
+/* runs the generator for up to 40 ms at a time, then lets the page draw the progress */
+function boot(){let r;const t1=performance.now()+40;try{do r=BOOT.next();while(!r.done&&performance.now()<t1);}catch(e){window.__report(window.__stage,e);return;}if(!r.done){if(typeof r.value==='number')window.__simP=r.value;setTimeout(boot,0);return;}
   window.__simP=1;$('src').value=srcText(prog);window.__stage='sizing the view';resize();window.__stage='running';if(qs.has('t'))window.__seek(+qs.get('t'));requestAnimationFrame(loop);window.__booted=true;}
 
 /* ================= COLLISION CHECK: sweeps the whole episode with oriented boxes ================= */
