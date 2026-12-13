@@ -781,26 +781,25 @@ function buildTips(Rb){setTheta(Rb,0);Rb.rqBase.updateMatrixWorld(true);
     const tg=new THREE.Mesh(new THREE.BoxGeometry(12*MM,1.5*MM,24*MM),tipMat);tg.position.set(xc*MM,-inward*(T/2+0.75)*MM,(top+12+2)*MM);tg.scale.z=Math.min(1,(z0-3-top-2)/24);tg.position.z=(top+2+12*tg.scale.z)*MM;tipG.add(tg);
     [-12.5,-2.5].forEach(zz=>{const sh=new THREE.Mesh(new THREE.CylinderGeometry(1.5*MM,1.5*MM,(T+5)*MM,12),mat.anod);sh.position.set(xc*MM,-inward*2*MM,zz*MM);tipG.add(sh);});});}
 buildTips(ROB.A);buildTips(ROB.B);
-/* RealSense D405 on a bracket behind the gripper (on the wire side), tilted to look past the fingertips */
-const D405={w:0.042,h:0.042,t:0.023,y:-0.08,z:0.095,FOVY:2*Math.atan(Math.tan(29*DEG)/2),ASP:Math.tan(43.5*DEG)/Math.tan(29*DEG)};   // insets show the centre of the image at 2x
+/* RealSense D405 on a short straight bracket on the wire side of the gripper (y: side, -1 or +1), tilted to look past the fingertips */
+const D405={w:0.042,h:0.042,t:0.023,y:-1,z:0.09,FOVY:2*Math.atan(Math.tan(29*DEG)/2),ASP:Math.tan(43.5*DEG)/Math.tan(29*DEG)};   // insets show the centre of the image at 2x
 function buildCam(Rb){const G=Rb.G;const grp=new THREE.Group();grp.name='wrist camera';G.add(grp);Rb.cam=grp;
-  const tgt=V(0,0.026,TCPLEN),o=V(0,D405.y,D405.z),f=tgt.clone().sub(o).normalize();
-  const x=V(1,0,0),y=f.clone().cross(x).normalize();grp.position.copy(o);grp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,f));Rb.camF=f;Rb.camO=o;
+  /* the camera hangs D405.z down the tool axis, pushed out just far enough that its top face (the one facing the gripper body) sits under the post */
+  const s=Math.sign(D405.y),tgt=V(0,0.026,TCPLEN),POST={r:0.0415,w:0.018,th:0.004};
+  const pose=yy=>{const o=V(0,yy,D405.z),f=tgt.clone().sub(o).normalize(),ly=f.clone().cross(V(1,0,0)).normalize(),up=ly.clone().multiplyScalar(-s);
+    return {o,f,ly,up,top:o.clone().addScaledVector(up,D405.h/2).addScaledVector(f,-D405.t/2)};};
+  let lo=0.02,hi=0.12;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(Math.abs(pose(s*m).top.y)<POST.r)lo=m;else hi=m;}
+  const {o,f,ly,up,top}=pose(s*(lo+hi)/2);
+  grp.position.copy(o);grp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(1,0,0),ly,f));Rb.camF=f;Rb.camO=o;
   const add=(geo,m,px,py,pz,nm)=>{const me=new THREE.Mesh(geo,m);me.position.set(px,py,pz);me.castShadow=true;me.name=nm||'wrist camera';grp.add(me);Rb.rp(me);return me;};
   add(new THREE.BoxGeometry(D405.w,D405.h,D405.t),mat.d405,0,0,-D405.t/2);
   add(new THREE.BoxGeometry(D405.w-0.004,D405.h-0.004,0.0012),mat.d405Face,0,0,0.0004);
   [-0.009,0.009].forEach(xx=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(0.0042,0.0042,0.0015,24),mat.lens);c.rotation.x=PI/2;c.position.set(xx,0.004,0.001);grp.add(c);});
-  /* bracket: a clamp ring on the coupling and a plate out to the camera back */
+  /* bracket, all straight: a clamp ring on the coupling, one flat post straight down the side of the gripper body, and a foot plate screwed to the camera's top face */
   const ring=new THREE.Mesh(new THREE.CylinderGeometry(0.0395,0.0395,0.01,40),mat.anod);ring.rotation.x=PI/2;ring.position.set(0,0,0.006);ring.castShadow=true;ring.name='camera bracket';G.add(ring);Rb.rp(ring);
-  /* bracket: one swept strap with rounded edges, from the clamp ring out and down into the camera back (no sharp corner) */
-  const end=o.clone().addScaledVector(f,-D405.t+0.002),P=[V(0,-0.036,0.008),V(0,-0.085,0.008),end.clone().addScaledVector(f,-0.032),end];
-  const crv=new THREE.CubicBezierCurve3(...P),NS=40,sec=[];for(let j=0;j<16;j++){const a=j/16*2*PI,c=Math.cos(a),s=Math.sin(a),pw=0.011-0.002,pt=0.003-0.002;sec.push([Math.sign(c)*pw+0.002*c,Math.sign(s)*pt+0.002*s]);}
-  const pos=[],idx=[];for(let i=0;i<=NS;i++){const u=i/NS,p=crv.getPoint(u),T=crv.getTangent(u).normalize(),X=V(1,0,0),N=X.clone().cross(T).normalize();
-    sec.forEach(([a,b])=>{const q=p.clone().addScaledVector(X,a).addScaledVector(N,b);pos.push(q.x,q.y,q.z);});}
-  for(let i=0;i<NS;i++)for(let j=0;j<16;j++){const a=i*16+j,b=i*16+(j+1)%16,c=a+16,d=b+16;idx.push(a,b,c,b,d,c);}
-  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));sg.setIndex(idx);sg.computeVertexNormals();
-  const strap=new THREE.Mesh(sg,mat.anod);strap.castShadow=true;strap.name='camera bracket';G.add(strap);Rb.rp(strap);
-  const pl=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.03,0.003),mat.anod);pl.position.copy(o).addScaledVector(f,-D405.t-0.0012);pl.quaternion.copy(grp.quaternion);pl.castShadow=true;pl.name='camera bracket';G.add(pl);Rb.rp(pl);}
+  const zAt=yy=>top.z-up.y/up.z*(yy-top.y),z0=0.001,z1=Math.max(zAt(top.y-POST.th/2),zAt(top.y+POST.th/2))+0.001;   // the post ends inside the foot plate and the camera
+  const post=new THREE.Mesh(new THREE.BoxGeometry(POST.w,POST.th,z1-z0),mat.anod);post.position.set(0,s*POST.r,(z0+z1)/2);post.castShadow=true;post.name='camera bracket';G.add(post);Rb.rp(post);
+  add(new THREE.BoxGeometry(0.03,0.003,D405.t-0.002),mat.anod,0,-s*(D405.h/2+0.0015),-D405.t/2,'camera bracket');}
 buildCam(ROB.A);buildCam(ROB.B);
 buildHousing('A');buildHousing('B');buildHousing('C');
 
